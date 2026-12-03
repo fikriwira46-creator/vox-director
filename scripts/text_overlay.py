@@ -11,6 +11,17 @@ FONT_BOLD = [
     "/Library/Fonts/Arial Bold.ttf",
     "/System/Library/Fonts/Supplemental/Arial.ttf",
 ]
+FONT_BOLD += [
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    "/usr/share/fonts/truetype/freefont/FreeSerifBold.ttf",
+]
+ARABIC_FONTS = [   # Arabic-capable, first existing wins (harakat/tashkeel need a full font)
+    "/usr/share/fonts/truetype/noto/NotoNaskhArabic-Bold.ttf",
+    "/usr/share/fonts/truetype/freefont/FreeSerifBold.ttf",
+    "/usr/share/fonts/truetype/freefont/FreeSerif.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    "/System/Library/Fonts/GeezaPro.ttc",
+]
 FONT_REG = [
     "/System/Library/Fonts/Supplemental/Arial.ttf",
     "/Library/Fonts/Arial.ttf",
@@ -19,9 +30,18 @@ FONT_REG = [
 CAPTION_STYLES = ("white", "paper")
 
 
-def _font(paths, size):
+def _is_arabic(text):
+    return any("\u0600" <= c <= "\u06FF" or "\u0750" <= c <= "\u077F" for c in text)
+
+
+def _font(paths, size, arabic=False):
     for p in paths:
         if os.path.exists(p):
+            if arabic:   # RAQM = proper Arabic shaping + bidi (falls back to basic if unavailable)
+                try:
+                    return ImageFont.truetype(p, size, layout_engine=ImageFont.Layout.RAQM)
+                except Exception:
+                    pass
             return ImageFont.truetype(p, size)
     return ImageFont.load_default()
 
@@ -75,7 +95,10 @@ def render_caption(text, out_path, W=1920, H=1080, margin_v=None, accent=None, s
     size = int(min(W, H) * 0.045)
     if margin_v is None:
         margin_v = int(H * 0.06)
-    fnt = _font(FONT_BOLD, size)
+    ar = _is_arabic(text)
+    if ar:
+        size = int(size * 1.35)                     # Arabic script with harakat needs more size
+    fnt = _font(ARABIC_FONTS if ar else FONT_BOLD, size, arabic=ar)
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d0 = ImageDraw.Draw(img)
     lines = _wrap(d0, text, fnt, int(W * 0.8))

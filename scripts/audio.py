@@ -76,6 +76,10 @@ def run(project_dir: str):
 
     specs = {}
     for beat in doc["beats"]:
+        na = beat.get("narration_audio")
+        if na and os.path.exists(na):            # user-supplied narration: never re-synthesise
+            print(f"[narr {beat['id']}] reuse supplied audio {na}")
+            continue
         if clone_ref:
             specs[f"narr_{beat['id']}"] = (lambda t=beat["narration"]: prov.submit_audio(
                 CLONE_MODEL,
@@ -89,14 +93,21 @@ def run(project_dir: str):
 
     # BGM: only generate if we don't already have one (it's slow + costs more).
     bgm_path = os.path.join(adir, "bgm.mp3")
-    if not os.path.exists(bgm_path):
+    if not doc.get("music"):                      # "music": "" / false -> silent bed (no BGM)
+        total = sum(float(b.get("narration_dur", 0)) for b in doc["beats"]) + 5
+        if not os.path.exists(bgm_path):
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i",
+                            "anullsrc=r=44100:cl=stereo", "-t", f"{total:.2f}", bgm_path], check=True)
+        doc["bgm_path"], doc["bgm_dur"] = bgm_path, round(total, 2)
+        print(f"[bgm] none requested -> silent bed {bgm_path}")
+    elif not os.path.exists(bgm_path):
         music_prompt = doc.get("music", "cinematic majestic traditional Chinese guzheng erhu, warm")
         specs["bgm"] = (lambda mp=music_prompt: prov.submit_audio(
             MUSIC_MODEL, prompt=mp, is_instrumental=True, format="mp3"))
     else:
         print(f"[bgm] reuse existing {bgm_path}")
 
-    done = run_jobs(prov, specs, poll_s=4, stall_s=150, max_retries=2, deadline_s=600)
+    done = run_jobs(prov, specs, poll_s=4, stall_s=150, max_retries=2, deadline_s=600) if specs else {}
 
     # download + record
     for beat in doc["beats"]:

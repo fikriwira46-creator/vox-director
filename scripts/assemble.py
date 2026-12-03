@@ -64,7 +64,7 @@ def run(project_dir):
         shot_list = list(shots_of(beat))
         # ensure the beat covers its narration (extend last shot if needed)
         durs = [float(s.get("dur", 10)) for s in shot_list]
-        need = float(beat.get("narration_dur", sum(durs))) + TAIL
+        need = float(beat.get("narration_dur", sum(durs))) + (0 if doc.get("continuous_audio") else TAIL)
         # a host shot's audio IS its clip, so it is never extended or slowed (sync would break)
         if sum(durs) < need and shot_list[-1].get("kind") != "host":
             durs[-1] += need - sum(durs)
